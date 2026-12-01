@@ -19,6 +19,10 @@ No Python, no `regex`, no Rust toolchain: the checks are plain `.lx` files execu
 Messages are stable and mirrored from the previous Python helpers
 (`tools/conventional.py`, `tools/check_dco.py`) so existing tests and docs keep working.
 
+`checks/loxia.toml` makes `checks/` a self-contained package: manifest discovery stops there,
+so `import conventional` resolves even when this repository is checked out inside a caller
+that has its own `loxia.toml` at the root (the CI layout does exactly that).
+
 ## GitHub Actions
 
 ```yaml

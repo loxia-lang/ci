@@ -1,0 +1,6 @@
+# Makes `checks/` a self-contained package: manifest discovery stops here, so the
+# checks resolve `import conventional` even when they are checked out inside a
+# caller repository that has its own `loxia.toml` at the root.
+[package]
+name = "ci"
+version = "0.1.0"
