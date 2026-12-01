@@ -1,0 +1,23 @@
+# SPDX-License-Identifier: MIT OR Apache-2.0
+# pr-title — validates a pull request title (the squash commit header) in Loxia.
+#
+# Title from args()[0] or PR_TITLE; exit 0 when valid, 1 with the reason on stderr.
+
+import conventional
+
+fn main() -> Int {
+  val arguments = args()
+  var raw = os.getenv("PR_TITLE") ?? ""
+  if (len(arguments) > 0) {
+    raw = arguments[0]
+  }
+  val problem = conventional.validate(raw)
+  if (len(problem) == 0) {
+    return 0
+  }
+  io.writeErr("pr-title: " + problem + "\n")
+  io.writeErr("see CONTRIBUTING.md § Commit messages\n")
+  return 1
+}
+
+os.exit(main())

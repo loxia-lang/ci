@@ -1,0 +1,186 @@
+# SPDX-License-Identifier: MIT OR Apache-2.0
+# conventional — Conventional Commits validation shared by the org checks.
+#
+# Pure Loxia on purpose: the org-wide checks run with `loxia --interpret`, so they
+# must not depend on the Rust `regex` engine (which would require cargo everywhere).
+
+import std.strings as strings
+
+# Same list as tools/conventional.py, sorted for the message.
+fn types() -> List[String] {
+  return [
+    "build",
+    "chore",
+    "ci",
+    "docs",
+    "feat",
+    "fix",
+    "perf",
+    "refactor",
+    "revert",
+    "style",
+    "test",
+  ]
+}
+
+# Local history helpers that must not be blocked while rebasing or merging.
+fn skipPrefixes() -> List[String] {
+  return ["Merge ", "fixup! ", "squash! ", "amend! "]
+}
+
+fn maxHeader() -> Int {
+  return 100
+}
+
+# Python's str.strip() removes Unicode White_Space; std.strings.trim is ASCII-only.
+fn isSpace(code: Int) -> Bool {
+  if (code >= 9 and code <= 13) {
+    return true
+  }
+  if (code >= 28 and code <= 32) {
+    return true
+  }
+  if (code == 133 or code == 160 or code == 5760) {
+    return true
+  }
+  if (code >= 8192 and code <= 8202) {
+    return true
+  }
+  if (code == 8232 or code == 8233 or code == 8239 or code == 8287) {
+    return true
+  }
+  return code == 12288
+}
+
+fn trimUnicode(text: String) -> String {
+  var start = 0
+  while (start < len(text) and isSpace(charCodeAt(text, start))) {
+    start = start + 1
+  }
+  var end = len(text)
+  while (end > start and isSpace(charCodeAt(text, end - 1))) {
+    end = end - 1
+  }
+  return substr(text, start, end)
+}
+
+fn isLower(code: Int) -> Bool {
+  return code >= 97 and code <= 122
+}
+
+fn isDigit(code: Int) -> Bool {
+  return code >= 48 and code <= 57
+}
+
+fn isScopeHead(code: Int) -> Bool {
+  return isLower(code) or isDigit(code)
+}
+
+fn isScopeTail(code: Int) -> Bool {
+  return isScopeHead(code) or code == 45
+}
+
+fn expected() -> String {
+  return "expected '<type>(<scope>): <subject>' (scope and ! are optional)"
+}
+
+/// First non-empty, non-comment line of a commit message or PR title.
+fn firstLine(message: String) -> String {
+  for line in strings.lines(message) {
+    val trimmed = trimUnicode(line)
+    if (len(trimmed) > 0 and not strings.startsWith(trimmed, "#")) {
+      return trimmed
+    }
+  }
+  return ""
+}
+
+fn knownType(kind: String) -> Bool {
+  for candidate in types() {
+    if (candidate == kind) {
+      return true
+    }
+  }
+  return false
+}
+
+fn allowedTypes() -> String {
+  var out = ""
+  for candidate in types() {
+    if (len(out) > 0) {
+      out = out + ", "
+    }
+    out = out + candidate
+  }
+  return out
+}
+
+/// Returns an empty string when the header is conventional, or the reason.
+fn validate(message: String) -> String {
+  val header = firstLine(message)
+  if (len(header) == 0) {
+    return "empty message"
+  }
+  for prefix in skipPrefixes() {
+    if (strings.startsWith(header, prefix)) {
+      return ""
+    }
+  }
+
+  var index = 0
+  while (index < len(header) and isLower(charCodeAt(header, index))) {
+    index = index + 1
+  }
+  if (index == 0) {
+    return expected()
+  }
+  val kind = substr(header, 0, index)
+
+  # Optional "(scope)": [a-z0-9][a-z0-9-]*
+  if (index < len(header) and charCodeAt(header, index) == 40) {
+    index = index + 1
+    if (index >= len(header) or not isScopeHead(charCodeAt(header, index))) {
+      return expected()
+    }
+    while (index < len(header) and isScopeTail(charCodeAt(header, index))) {
+      index = index + 1
+    }
+    if (index >= len(header) or charCodeAt(header, index) != 41) {
+      return expected()
+    }
+    index = index + 1
+  }
+
+  # Optional breaking "!".
+  if (index < len(header) and charCodeAt(header, index) == 33) {
+    index = index + 1
+  }
+
+  # Literal ": " separator.
+  if (index + 1 >= len(header)) {
+    return expected()
+  }
+  if (charCodeAt(header, index) != 58 or charCodeAt(header, index + 1) != 32) {
+    return expected()
+  }
+  if (not knownType(kind)) {
+    return "unknown type '" + kind + "'; allowed: " + allowedTypes()
+  }
+
+  val rest = substr(header, index + 2, len(header))
+  # `\S.*`: the subject starts with a non-space character.
+  if (len(rest) == 0 or isSpace(charCodeAt(rest, 0))) {
+    return expected()
+  }
+  val subject = trimUnicode(rest)
+  if (len(subject) == 0) {
+    return "empty subject"
+  }
+  if (strings.endsWith(subject, ".")) {
+    return "subject must not end with a period"
+  }
+  if (len(header) > maxHeader()) {
+    return "header is " + str(len(header)) + " characters; keep it under " + str(maxHeader())
+  }
+  return ""
+}

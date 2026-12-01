@@ -1,0 +1,30 @@
+# SPDX-License-Identifier: MIT OR Apache-2.0
+# commit-msg — validates the message file passed by the commit-msg hook.
+
+import std.fs as fs
+import std.results as results
+
+import conventional
+
+fn main() -> Int {
+  val arguments = args()
+  if (len(arguments) != 1) {
+    io.writeErr("usage: commit_msg.lx <commit-message-file>\n")
+    return 2
+  }
+  val path = arguments[0]
+  val text = results.toOptional(fs.readText(path))
+  if (text == nil) {
+    io.writeErr("commit-msg: cannot read " + path + "\n")
+    return 2
+  }
+  val problem = conventional.validate(text as String)
+  if (len(problem) == 0) {
+    return 0
+  }
+  io.writeErr("commit-msg: " + problem + "\n")
+  io.writeErr("see CONTRIBUTING.md § Commit messages\n")
+  return 1
+}
+
+os.exit(main())

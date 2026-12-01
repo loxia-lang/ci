@@ -1,0 +1,105 @@
+# SPDX-License-Identifier: MIT OR Apache-2.0
+# dco — checks the Developer Certificate of Origin sign-off on a commit range.
+#
+# Range from args()[0..1] or BASE_SHA/HEAD_SHA; exit 0 when every non-merge,
+# non-bot commit carries a Signed-off-by trailer, 1 when one is missing, 2 on git errors.
+
+from std.proc import Output
+import std.proc as proc
+import std.results as results
+import std.strings as strings
+
+fn git(argv: List[String]) -> Result[String, String] {
+  val ran = proc.run(argv)
+  val output = results.toOptional(ran)
+  if (output == nil) {
+    val reason = results.errorOf(ran)?.message ?? "git failed"
+    return Result.Err(reason)
+  }
+  val finished = output as Output
+  if (finished.code != 0) {
+    return Result.Err(strings.trim(finished.stderr))
+  }
+  return Result.Ok(finished.stdout)
+}
+
+fn hasSignoff(message: String) -> Bool {
+  for line in strings.lines(message) {
+    if (strings.startsWith(strings.lower(line), "signed-off-by:")) {
+      val value = strings.trim(substr(line, 14, len(line)))
+      if (len(value) > 0) {
+        return true
+      }
+    }
+  }
+  return false
+}
+
+fn main() -> Int {
+  var base = os.getenv("BASE_SHA") ?? ""
+  var head = os.getenv("HEAD_SHA") ?? "HEAD"
+  val arguments = args()
+  if (len(arguments) > 0) {
+    base = arguments[0]
+  }
+  if (len(arguments) > 1) {
+    head = arguments[1]
+  }
+  if (len(base) == 0) {
+    io.writeErr("dco: --base (or BASE_SHA) is required\n")
+    return 2
+  }
+
+  val listed = git(["git", "rev-list", base + ".." + head])
+  val commits = results.toOptional(listed)
+  if (commits == nil) {
+    io.writeErr("dco: " + (results.errorOf(listed) ?? "git rev-list failed") + "\n")
+    return 2
+  }
+
+  val missing: List[String] = []
+  for sha in strings.lines(commits as String) {
+    if (len(sha) == 0) {
+      continue
+    }
+    val parents = git(["git", "show", "-s", "--format=%P", sha])
+    val parentLine = results.toOptional(parents)
+    if (parentLine == nil) {
+      io.writeErr("dco: " + (results.errorOf(parents) ?? "git show failed") + "\n")
+      return 2
+    }
+    if (len(strings.words(parentLine as String)) > 1) {
+      continue # merge commits are not authored through the DCO flow
+    }
+    val author = git(["git", "show", "-s", "--format=%an <%ae>", sha])
+    val authorLine = results.toOptional(author)
+    if (authorLine == nil) {
+      io.writeErr("dco: " + (results.errorOf(author) ?? "git show failed") + "\n")
+      return 2
+    }
+    if (strings.contains(authorLine as String, "[bot]")) {
+      continue # Dependabot and GitHub Actions cannot sign off manually
+    }
+    val body = git(["git", "show", "-s", "--format=%B", sha])
+    val message = results.toOptional(body)
+    if (message == nil) {
+      io.writeErr("dco: " + (results.errorOf(body) ?? "git show failed") + "\n")
+      return 2
+    }
+    if (not hasSignoff(message as String)) {
+      missing.push(sha)
+    }
+  }
+
+  if (len(missing) > 0) {
+    io.writeErr("dco: commits without Signed-off-by:\n")
+    for sha in missing {
+      io.writeErr("  " + sha + "\n")
+    }
+    io.writeErr("run `git commit -s` or add the trailer with `git rebase --signoff`.\n")
+    return 1
+  }
+  return 0
+}
+
+os.exit(main())

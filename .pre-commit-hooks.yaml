@@ -1,0 +1,6 @@
+- id: loxia-conventional-commit
+  name: conventional commit message (Loxia)
+  description: Validate the commit header against Conventional Commits.
+  entry: hooks/commit_msg.sh
+  language: script
+  stages: [commit-msg]

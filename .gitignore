@@ -1,0 +1,4 @@
+.uv-cache/
+.uv-tools/
+.tmp-*
+__pycache__/
