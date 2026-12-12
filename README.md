@@ -108,3 +108,5 @@ $ uvx --from loxia==1.3.0 loxia fmt --check checks
 
 Every new check needs a case in `tests/run.sh` (valid, invalid and usage/error paths) and
 must keep the message contract used by downstream docs.
+
+<!-- teste do painel de change requests do DSH -->
